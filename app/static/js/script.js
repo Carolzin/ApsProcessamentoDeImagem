@@ -168,6 +168,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
             exibirResultados(dados.resultados || []);
 
+            if (dados.redirecionar) {
+                direcionarParaArea(dados);
+                return;
+            }
+
+            if (dados.aviso) {
+                atualizarStatus(dados.aviso);
+            }
+
         } catch (erro) {
             atualizarStatus("Falha durante o reconhecimento.");
             exibirErro(erro.message);
@@ -179,6 +188,31 @@ document.addEventListener("DOMContentLoaded", () => {
                 temporizador = setTimeout(processarReconhecimento, 700);
             }
         }
+    }
+
+    function direcionarParaArea(dados) {
+        // Aceita apenas endereços internos do próprio sistema.
+        if (
+            typeof dados.redirecionar !== "string" ||
+            !dados.redirecionar.startsWith("/area/")
+        ) {
+            return;
+        }
+
+        pararCamera();
+
+        atualizarStatus(
+            "Acesso permitido. Abrindo " +
+            (dados.area || "a área") +
+            "..."
+        );
+
+        botaoIniciar.disabled = true;
+        seletorArea.disabled = true;
+
+        setTimeout(() => {
+            window.location.assign(dados.redirecionar);
+        }, 1500);
     }
 
     function exibirResultados(resultados) {

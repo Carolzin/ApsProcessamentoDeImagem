@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}{{ area.nome if area else "Área restrita" }} | BioSegura{% endblock %}
+
+{% block page_title %}{{ area.nome if area else "Área restrita" }}{% endblock %}
+
+{% block page_description %}
+{% if area %}
+Acesso liberado por reconhecimento facial · Nível mínimo exigido: {{ area.nivel_minimo }}
+{% endif %}
+{% endblock %}
+
+{% block content %}
+
+{% if erro %}
+    <div class="error-message">
+        {{ erro }}
+    </div>
+
+    <a class="btn-voltar-area" href="{{ url_for('reconhecimento') }}">
+        Voltar ao reconhecimento
+    </a>
+{% else %}
+
+<div class="area-restrita nivel-{{ area.nivel_minimo }}">
+
+    <section class="area-faixa">
+        <div>
+            <span class="area-classificacao">{{ conteudo.classificacao }}</span>
+            <h2>{{ conteudo.titulo }}</h2>
+            <p>{{ conteudo.descricao }}</p>
+        </div>
+
+        <div class="area-faixa-nivel">
+            <span>Nível</span>
+            <strong>{{ area.nivel_minimo }}</strong>
+        </div>
+    </section>
+
+    <section class="area-usuario">
+        <div class="area-usuario-dados">
+            <span class="area-usuario-avatar">{{ usuario.nome[:1] | upper }}</span>
+
+            <div>
+                <strong>{{ usuario.nome }}</strong>
+                <p>
+                    Matrícula {{ usuario.matricula }}
+                    · {{ usuario.cargo }}
+                    · Nível de acesso {{ usuario.nivel_acesso }}
+                </p>
+            </div>
+        </div>
+
+        <div class="area-usuario-acoes">
+            <span class="area-tempo">
+                Acesso válido por mais {{ minutos_restantes }} min
+            </span>
+
+            <form method="post" action="{{ url_for('sair_area') }}">
+                <button type="submit" class="btn-sair-area">
+                    Encerrar acesso
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <div class="dashboard-grid area-indicadores">
+        {% for indicador in conteudo.indicadores %}
+        <div class="metric-card">
+            <h3>{{ indicador.rotulo }}</h3>
+            <strong>{{ indicador.valor }}</strong>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="content-card">
+        <h2>{{ conteudo.tabela.titulo }}</h2>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        {% for coluna in conteudo.tabela.colunas %}
+                        <th>{{ coluna }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for linha in conteudo.tabela.linhas %}
+                    <tr>
+                        {% for valor in linha %}
+                        <td>{{ valor }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <p class="area-observacao">{{ conteudo.observacao }}</p>
+    </div>
+
+    <p class="area-aviso-ficticio">
+        Dados fictícios, criados apenas para a demonstração do sistema.
+    </p>
+
+</div>
+
+{% endif %}
+
+{% endblock %}

@@ -1,14 +1,26 @@
 
 import base64
 import binascii
+import os
+import secrets
+import time
 
 import cv2
 import numpy as np
 
-from flask import Flask, render_template, request, jsonify
+from flask import (
+    Flask,
+    render_template,
+    request,
+    jsonify,
+    session,
+    redirect,
+    url_for
+)
 
 from app.integracao.banco import conectar_banco
 from app.processamento.reconhecimento import processar_frame
+from app.areas_conteudo import conteudo_da_area
 
 from app.app.cadastrar_usuario import (
     listar_matriculas_disponiveis,
@@ -23,6 +35,32 @@ app = Flask(
     template_folder="templates",
     static_folder="static"
 )
+
+# Chave usada para assinar o cookie de sessão. Se a variável de ambiente
+# não existir, uma chave aleatória é gerada a cada inicialização.
+app.secret_key = (
+    os.getenv("BIOSEGURA_SECRET_KEY")
+    or secrets.token_hex(32)
+)
+
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax"
+)
+
+# Tempo (em segundos) em que a entrada liberada pelo reconhecimento
+# continua válida na página da área.
+TEMPO_ACESSO_AREA = 5 * 60
+
+# Mensagens exibidas na tela de reconhecimento quando o usuário volta
+# de uma área restrita.
+AVISOS_RECONHECIMENTO = {
+    "sem-acesso": "Para entrar em uma área restrita, faça o reconhecimento facial.",
+    "expirado": "O tempo de acesso à área terminou. Faça o reconhecimento novamente.",
+    "outra-area": "A liberação obtida não vale para esta área. Faça o reconhecimento na área desejada.",
+    "sem-permissao": "O nível de acesso do usuário não permite entrar nesta área.",
+    "encerrado": "Acesso à área encerrado com sucesso.",
+}
 
 
 @app.route("/")
@@ -142,11 +180,120 @@ def reconhecimento():
         if conexao:
             conexao.close()
 
+    aviso = AVISOS_RECONHECIMENTO.get(request.args.get("aviso", ""))
+
     return render_template(
         "reconhecimento.html",
         areas=areas,
-        erro=erro
+        erro=erro,
+        aviso=aviso
     )
+
+
+# ==================================================
+# ÁREAS RESTRITAS (PÁGINA POR NÍVEL DE ACESSO)
+# ==================================================
+
+def liberar_acesso_area(area_id, pessoa):
+    """
+    Guarda na sessão (cookie assinado pelo servidor) que a pessoa
+    reconhecida pode entrar na área. A página da área só abre com
+    essa liberação, que vale por TEMPO_ACESSO_AREA segundos.
+    """
+    session["acesso_area"] = {
+        "area_id": int(area_id),
+        "matricula": pessoa.get("matricula"),
+        "nome": pessoa.get("nome"),
+        "nivel": pessoa.get("nivel"),
+        "expira_em": time.time() + TEMPO_ACESSO_AREA
+    }
+
+
+@app.route("/area/<int:area_id>")
+def area_restrita(area_id):
+    acesso = session.get("acesso_area")
+
+    if not acesso:
+        return redirect(url_for("reconhecimento", aviso="sem-acesso"))
+
+    if time.time() > acesso.get("expira_em", 0):
+        session.pop("acesso_area", None)
+        return redirect(url_for("reconhecimento", aviso="expirado"))
+
+    if acesso.get("area_id") != area_id:
+        return redirect(url_for("reconhecimento", aviso="outra-area"))
+
+    conexao = None
+    cursor = None
+
+    try:
+        conexao = conectar_banco()
+        cursor = conexao.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT id, nome, nivel_minimo
+            FROM areas
+            WHERE id = %s
+        """, (area_id,))
+
+        area = cursor.fetchone()
+
+        # Confere de novo no banco: o usuário ainda existe e o nível
+        # dele continua suficiente para a área.
+        cursor.execute("""
+            SELECT nome, matricula, cargo, nivel_acesso
+            FROM usuarios
+            WHERE matricula = %s
+        """, (acesso.get("matricula"),))
+
+        usuario = cursor.fetchone()
+
+    except Exception:
+        app.logger.exception("Erro ao abrir a área restrita.")
+
+        return render_template(
+            "area.html",
+            erro="Não foi possível carregar a área restrita.",
+            area=None,
+            usuario=None,
+            conteudo=None,
+            minutos_restantes=0
+        ), 500
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        if conexao:
+            conexao.close()
+
+    if (
+        area is None
+        or usuario is None
+        or usuario["nivel_acesso"] < area["nivel_minimo"]
+    ):
+        session.pop("acesso_area", None)
+        return redirect(url_for("reconhecimento", aviso="sem-permissao"))
+
+    minutos_restantes = max(
+        1,
+        round((acesso["expira_em"] - time.time()) / 60)
+    )
+
+    return render_template(
+        "area.html",
+        erro=None,
+        area=area,
+        usuario=usuario,
+        conteudo=conteudo_da_area(area["nivel_minimo"]),
+        minutos_restantes=minutos_restantes
+    )
+
+
+@app.route("/area/sair", methods=["POST"])
+def sair_area():
+    session.pop("acesso_area", None)
+    return redirect(url_for("reconhecimento", aviso="encerrado"))
 
 
 # ==================================================
@@ -257,10 +404,33 @@ def api_reconhecimento():
             area_id=area_id
         )
 
-        return jsonify({
+        resposta = {
             "sucesso": True,
             **resultado
-        })
+        }
+
+        # Direcionamento para a página da área: só quando há exatamente
+        # uma pessoa diante da câmera e o acesso dela foi permitido.
+        pessoas = resultado.get("resultados", [])
+        permitidas = [
+            pessoa for pessoa in pessoas
+            if pessoa.get("resultado") == "ACESSO PERMITIDO"
+        ]
+
+        if len(pessoas) == 1 and len(permitidas) == 1:
+            liberar_acesso_area(area_id, permitidas[0])
+            resposta["redirecionar"] = url_for(
+                "area_restrita",
+                area_id=area_id
+            )
+
+        elif permitidas:
+            resposta["aviso"] = (
+                "Para liberar a entrada, apenas uma pessoa deve "
+                "permanecer diante da câmera."
+            )
+
+        return jsonify(resposta)
 
     except ValueError as erro:
         return jsonify({
@@ -321,13 +491,6 @@ def usuarios():
 
         if conexao:
             conexao.close()
-
-    return render_template(
-        "usuarios.html",
-        usuarios=lista_usuarios,
-        matriculas=matriculas,
-        erro=erro
-    )
 
     return render_template(
         "usuarios.html",

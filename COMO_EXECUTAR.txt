@@ -1,0 +1,165 @@
+﻿=====================================================================
+  BIOSEGURA - COMO INSTALAR E EXECUTAR (WINDOWS 10 OU 11, 64 BITS)
+=====================================================================
+
+Tempo total: cerca de 30 a 40 minutos na primeira vez.
+É preciso internet durante a instalação. Depois disso, o sistema
+roda sem internet.
+
+---------------------------------------------------------------------
+ANTES DE COMEÇAR
+---------------------------------------------------------------------
+Extraia o .zip inteiro numa pasta simples, por exemplo:
+
+    C:\BioSegura
+
+Não rode os arquivos de dentro do .zip sem extrair.
+Evite pastas com acento ou dentro do OneDrive.
+
+
+---------------------------------------------------------------------
+PARTE 1 - INSTALAR O PYTHON 3.11  (uma vez só)
+---------------------------------------------------------------------
+1. Acesse: https://www.python.org/downloads/release/python-3119/
+2. No fim da página, baixe "Windows installer (64-bit)".
+3. Abra o instalador e MARQUE a caixa "Add python.exe to PATH".
+4. Clique em "Install Now" e espere terminar.
+
+Importante: tem que ser o Python 3.11. Versões mais novas (3.12,
+3.13) não funcionam com o InsightFace que vai no pacote.
+
+
+---------------------------------------------------------------------
+PARTE 2 - INSTALAR O MYSQL  (uma vez só)
+---------------------------------------------------------------------
+1. Acesse: https://dev.mysql.com/downloads/mysql/
+2. Em "Select Operating System", escolha "Microsoft Windows".
+3. Baixe o "Windows (x86, 64-bit), MSI Installer".
+   (Se pedir login, clique em "No thanks, just start my download".)
+4. Instale com as opções padrão ("Typical").
+5. Ao final, o configurador do MySQL abre. Nele:
+   - mantenha a porta 3306;
+   - crie a senha do usuário root. Use uma senha SIMPLES, só com
+     letras e números (ex.: biosegura123), e ANOTE essa senha;
+   - deixe marcado para o MySQL rodar como serviço do Windows
+     e iniciar junto com o computador;
+   - clique em "Execute"/"Finish" até concluir.
+
+Se algum passo pedir o "Microsoft Visual C++ Redistributable",
+instale também. Link direto:
+https://aka.ms/vs/17/release/vc_redist.x64.exe
+
+
+---------------------------------------------------------------------
+PARTE 3 - PREPARAR O BIOSEGURA  (uma vez só)
+---------------------------------------------------------------------
+Na pasta C:\BioSegura, dê dois cliques nos arquivos, NESTA ORDEM:
+
+1_INSTALAR.bat
+    Cria o ambiente do projeto, instala as bibliotecas e baixa o
+    modelo de reconhecimento facial (cerca de 280 MB).
+    Leva de 5 a 15 minutos. Espere aparecer "Instalacao concluida".
+
+2_CRIAR_BANCO.bat
+    Cria o banco aps_biometria com as tabelas e os dados de teste.
+    Vai pedir a senha do root do MySQL (a que você anotou).
+    Enquanto você digita a senha, nada aparece na tela. É normal.
+
+Se o Windows mostrar "O Windows protegeu o computador", clique em
+"Mais informações" e depois em "Executar assim mesmo".
+
+
+---------------------------------------------------------------------
+PARTE 4 - EXECUTAR  (toda vez que for usar)
+---------------------------------------------------------------------
+1. Dê dois cliques em 3_EXECUTAR.bat
+2. Digite a senha do root do MySQL e tecle Enter.
+3. O navegador abre sozinho em  http://127.0.0.1:5000
+   (se não abrir, digite esse endereço no Chrome ou no Edge).
+4. Deixe a janela preta aberta enquanto usa o sistema.
+   Para desligar, feche essa janela.
+
+Quando o navegador pedir permissão para usar a câmera, clique em
+"Permitir".
+
+
+---------------------------------------------------------------------
+DEMONSTRAÇÃO DO DIRECIONAMENTO POR NÍVEL (NOVIDADE)
+---------------------------------------------------------------------
+Depois que o reconhecimento libera o acesso, o sistema abre a
+página da área de acordo com o nível de segurança:
+
+    Nível 1 - Área Geral ................ informações de acesso geral
+    Nível 2 - Área dos Diretores ........ relatórios das diretorias
+    Nível 3 - Cofre de Segurança Máxima . registro confidencial de
+                                          toxinas (só o ministro)
+
+Roteiro sugerido:
+1. Menu "Usuários": cadastre uma pessoa com nível 1 e outra com
+   nível 3 (preencha os dados, crie a autorização, confirme e
+   capture o rosto pela câmera).
+2. Menu "Reconhecimento Facial": escolha "Área Geral", inicie a
+   câmera com a pessoa de nível 1. Aparece ACESSO PERMITIDO e,
+   em 1,5 segundo, o sistema abre a página da Área Geral.
+3. Clique em "Encerrar acesso" para voltar.
+4. Escolha "Cofre de Segurança Máxima" com a mesma pessoa:
+   ACESSO NEGADO, e o sistema NÃO abre a página.
+5. Repita com a pessoa de nível 3 no Cofre: abre a página do Cofre.
+
+Regras de segurança da página da área:
+- Ela só abre depois de um reconhecimento com ACESSO PERMITIDO.
+  Digitar o endereço (ex.: /area/3) direto não funciona.
+- A liberação vale por 5 minutos e só para a área reconhecida.
+- Se houver mais de uma pessoa diante da câmera, o sistema mostra
+  o resultado de cada uma, mas não abre a página: pede que apenas
+  uma pessoa fique diante da câmera.
+- Os dados exibidos nas áreas são fictícios, só para demonstração.
+  Ficam no arquivo app\areas_conteudo.py e podem ser editados.
+
+
+---------------------------------------------------------------------
+PROBLEMAS COMUNS
+---------------------------------------------------------------------
+"Python 3.11 nao encontrado"
+    Instale o Python 3.11.9 (Parte 1) marcando "Add python.exe to
+    PATH" e rode 1_INSTALAR.bat de novo.
+
+"MySQL Server nao encontrado"
+    Instale o MySQL (Parte 2) e rode 2_CRIAR_BANCO.bat de novo.
+
+"Access denied for user 'root'"
+    A senha digitada está errada. Rode o .bat de novo.
+
+"Can't connect to MySQL server on 'localhost'"
+    O serviço do MySQL está desligado. Tecle Windows + R, digite
+    services.msc, procure "MySQL80" (ou parecido) e clique em
+    "Iniciar".
+
+"Nao foi possivel acessar a camera"
+    Feche outros programas que usam a câmera (Teams, Zoom, Meet)
+    e permita a câmera no navegador (ícone de cadeado ao lado do
+    endereço).
+
+O primeiro reconhecimento demora
+    É a carga do modelo na memória. Só acontece no primeiro uso
+    depois de abrir o sistema.
+
+Erro de DLL ao carregar as bibliotecas
+    Instale o Visual C++ Redistributable:
+    https://aka.ms/vs/17/release/vc_redist.x64.exe
+    Reinicie o computador e rode 1_INSTALAR.bat de novo.
+
+
+---------------------------------------------------------------------
+O QUE MUDOU NO CÓDIGO
+---------------------------------------------------------------------
+- app\web.py ............... rotas /area/<id> e /area/sair; a API
+                             de reconhecimento libera a área quando
+                             há uma pessoa só e o acesso é permitido.
+- app\areas_conteudo.py .... (novo) conteúdo de cada nível.
+- app\templates\area.html .. (novo) página da área restrita.
+- app\templates\reconhecimento.html .. mensagens de aviso.
+- app\static\js\script.js .. redireciona para a área após o acesso.
+- app\static\css\style.css . estilos das páginas de área.
+- A pasta .venv antiga foi removida do pacote: ela só funcionava no
+  computador onde foi criada. O 1_INSTALAR.bat cria uma nova.
